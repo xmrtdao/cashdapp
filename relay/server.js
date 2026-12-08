@@ -276,6 +276,7 @@ import { startHarnessProxies } from './harness-proxy.mjs';
 import { startEntitySyncListener } from './lib/entity-sync-listener.mjs';
 import { createResolver as createEntityResolver, getResolverMetrics } from './lib/entity-resolver.mjs';
 import { videoEditor } from './tools/video-editor.mjs';
+import { mediaSource } from './tools/media-source.mjs';
 import { videoBrief, probe as probeMedia, detectShots, contactSheet, loudness, waveform } from './tools/perception.mjs';
 import {
   register as registerMedia, resolveRef as resolveMediaRef,
@@ -1741,6 +1742,7 @@ const toolHandlers = {
   },
 
   'video-editor': videoEditor,
+  'media-source': mediaSource,
   // Perception: the counterpart to video-editor, which cuts film it has never
   // seen. This one looks at it first, measures it, and returns a brief in text so
   // any text-only agent can act on what is actually there.
@@ -2358,13 +2360,32 @@ const toolHandlers = {
 
   'fleet_pulse': async () => {
     try {
-      const [statusRes, healthRes, miningRes, driftRes] = await Promise.allSettled([
+      const [statusRes, healthRes, miningRes, driftRes, taskRes, kgRes, efRes] = await Promise.allSettled([
         getFullSnapshot(),
         fetch('http://localhost:' + PORT + '/api/dao/health', { signal: AbortSignal.timeout(5000) }).then(r => r.json()).catch(() => ({ error: 'failed' })),
         fetch('http://localhost:' + PORT + '/api/mining/stats', { signal: AbortSignal.timeout(5000) }).then(r => r.json()).catch(() => ({ error: 'failed' })),
         (async () => {
           try { return await runSchemaDriftCheck(); }
           catch (e) { return { success: false, error: e.message }; }
+        })(),
+        (async () => {
+          try { return await queryLocalPg("SELECT stage, count(*) as cnt FROM app.tasks GROUP BY stage ORDER BY stage"); }
+          catch (e) { return { error: e.message }; }
+        })(),
+        (async () => {
+          try {
+            const docs = await queryLocalPg("SELECT count(*) as cnt FROM app.knowledge_documents");
+            const ents = await queryLocalPg("SELECT count(*) as cnt FROM app.knowledge_entities");
+            return { documents: parseInt(docs.rows[0].cnt), entities: parseInt(ents.rows[0].cnt) };
+          }
+          catch (e) { return { error: e.message }; }
+        })(),
+        (async () => {
+          try {
+            const res = await fetch('http://127.0.0.1:54321/functions/v1/system-health', { signal: AbortSignal.timeout(5000) }).then(r => r.json()).catch(() => ({ error: 'failed' }));
+            return res;
+          }
+          catch (e) { return { error: e.message }; }
         })(),
       ]);
       const healthData = healthRes.status === 'fulfilled' ? healthRes.value : { error: 'failed' };
@@ -2375,6 +2396,9 @@ const toolHandlers = {
         services: healthData.services || [],
         mining: miningRes.status === 'fulfilled' ? miningRes.value : { error: 'failed' },
         schema_drift: driftRes.status === 'fulfilled' ? driftRes.value : { success: false, error: 'drift check failed' },
+        task_pipeline: taskRes.status === 'fulfilled' ? taskRes.value : { error: 'failed' },
+        knowledge_graph: kgRes.status === 'fulfilled' ? kgRes.value : { error: 'failed' },
+        edge_function_health: efRes.status === 'fulfilled' ? efRes.value : { error: 'failed' },
         timestamp: new Date().toISOString(),
       };
     } catch (e) {
@@ -5068,7 +5092,7 @@ const toolHandlers = {
                       const dryRun = args?.dry_run !== false;
                       const minSimilarity = args?.min_similarity || 0.4;
                       try {
-                        await queryLocalPg('SET statement_timeout TO 10000');
+                        await queryLocalPg('SET statement_timeout TO 30000');
                                                 const dups = await queryLocalPg(
                                             `SELECT a.id as id_a, b.id as id_b, a.name as name_a, b.name as name_b,
                             similarity(a.name, b.name) as sim
@@ -5652,6 +5676,10 @@ app.use(async (req, res, next) => {
       req.path === '/api/footlocker' || req.path.startsWith('/api/footlocker/') ||
       req.path === '/api/catalog' ||
       req.path === '/api/university' ||
+      // Suite dashboard polls /api/aside/current to read aside-push content
+      // pushed by agents via the relay aside-push tool. Public so Suite can
+      // render pushed media without a localStorage session key.
+      req.path === '/api/aside/current' ||
       // Public website endpoints — partyfavorphoto.com chat widget + booking
       // system post here from the browser with no API key (tunnel, no auth).
       req.path === '/api/fleet-chat/send' ||
@@ -11292,7 +11320,7 @@ import { runScan as runTrustGraphScan } from './lib/trustgraph-scanner.mjs';
 
 // ── Tool Execution ──────────────────────────────────────────
 app.post('/tools/run', async (req, res) => {
-  const { tool, args = {} } = req.body;
+  const { tool, args = {} } = req.body || {};
   // Default to 'eliza' for localhost requests where the agent forgot to
   // include their identity — prevents 403s from missing JWT/agent headers
   // on internal tool calls. External requests still require proper auth.
@@ -12244,7 +12272,7 @@ async function ensureCandidateMailbox(client) {
 function resolveJobbySender(client = null) {
   const SENDABLE_DOMAINS = new Set(
       EMAIL_INBOX_KEYS.map((k) => EMAIL_DOMAINS[k].domain));
-  const fallback = 'Jobby McJobberson <jobby@31harbor.com>';
+  const fallback = 'Jobby McJobberson <jobby@jobbymcjobberson.com>';
 
   // (1) The candidate's own address. Validated as a whole, not merely checked
   // for an "@": "Joe Lee <@jobbymcjobberson.com>" has no local part at all and
