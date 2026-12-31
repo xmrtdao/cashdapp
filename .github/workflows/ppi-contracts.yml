@@ -1,4 +1,4 @@
-name: PPI Solidity CI
+name: PPI CI
 
 on:
   push:
@@ -17,12 +17,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: ppi-solidity-${{ github.workflow }}-${{ github.ref }}
+  group: ppi-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   foundry:
-    name: Build, format and test PPI contracts
+    name: Build and test PPI contracts
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -40,3 +40,19 @@ jobs:
       - name: Run tests
         working-directory: contracts/ppi
         run: forge test -vvv
+
+  reference:
+    name: Test off-chain reference calculator
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run reference tests
+        working-directory: contracts/ppi/reference
+        run: python -m unittest -v
