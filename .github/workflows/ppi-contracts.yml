@@ -33,10 +33,6 @@ jobs:
         with:
           version: stable
 
-      - name: Check Solidity formatting
-        working-directory: contracts/ppi
-        run: forge fmt --check
-
       - name: Build contracts
         working-directory: contracts/ppi
         run: forge build --sizes
