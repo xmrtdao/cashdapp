@@ -93,6 +93,7 @@ contract PPIRegistry {
     function setPublisher(address publisher, bool enabled) external onlyOwner {
         if (publisher == address(0)) revert InvalidSigner();
         if (isPublisher[publisher] == enabled) return;
+        if (!enabled && publisherCount - 1 < threshold) revert InvalidPublication();
         isPublisher[publisher] = enabled;
         if (enabled) ++publisherCount; else --publisherCount;
         emit PublisherSet(publisher, enabled);
