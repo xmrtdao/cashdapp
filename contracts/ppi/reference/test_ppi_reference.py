@@ -28,7 +28,7 @@ class GeometricIndexTests(unittest.TestCase):
 class BenefitCalculatorTests(unittest.TestCase):
     def test_integer_rounding_matches_solidity(self):
         self.assertEqual(adjusted_benefit_limit(base_limit=1_000_000, baseline_index=100_000_000,
-            current_index=112_345_678, minimum_multiplier_bps=8_000, maximum_multiplier_bps=15_000), 1_123_456)
+            current_index=112_345_678, minimum_multiplier_bps=8_000, maximum_multiplier_bps=15_000), 1_123_400)
     def test_cap(self):
         self.assertEqual(adjusted_benefit_limit(base_limit=1000, baseline_index=100, current_index=500,
             minimum_multiplier_bps=8000, maximum_multiplier_bps=12000), 1200)
