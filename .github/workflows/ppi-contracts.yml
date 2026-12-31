@@ -1,0 +1,46 @@
+name: PPI Solidity CI
+
+on:
+  push:
+    branches: [main, master]
+    paths:
+      - "contracts/ppi/**"
+      - ".github/workflows/ppi-contracts.yml"
+  pull_request:
+    branches: [main, master]
+    paths:
+      - "contracts/ppi/**"
+      - ".github/workflows/ppi-contracts.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ppi-solidity-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  foundry:
+    name: Build, format and test PPI contracts
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Foundry
+        uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: stable
+
+      - name: Check Solidity formatting
+        working-directory: contracts/ppi
+        run: forge fmt --check
+
+      - name: Build contracts
+        working-directory: contracts/ppi
+        run: forge build --sizes
+
+      - name: Run tests
+        working-directory: contracts/ppi
+        run: forge test -vvv
