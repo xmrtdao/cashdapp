@@ -75,9 +75,13 @@ contract IndexLinkedBenefitTest {
 
     function test_RejectsReplayVersion() public {
         PPIRegistry.Publication memory p = _publication(1, 110_000_000);
-        registry.publish(p, _sign(p));
+        bytes[] memory signatures = _sign(p);
+        registry.publish(p, signatures);
+
+        // Prepare all arguments before expectRevert: _sign() calls the registry
+        // to obtain the EIP-712 digest, and that must not consume the expectation.
         vm.expectRevert(abi.encodeWithSelector(PPIRegistry.VersionMismatch.selector));
-        registry.publish(p, _sign(p));
+        registry.publish(p, signatures);
     }
 
     function test_RejectsExpiredPublication() public {
